@@ -25,7 +25,7 @@
 
 ## Install and configure the backend
 
-The local MySQL setup is shared with SYSU App. Keep the `sysu-app` and `sysu-go` repositories side by side, install the App backend dependencies, and configure its local environment before starting SYSU Go. MySQL must be running on the same workstation; the Go API currently accepts only loopback database hosts.
+The local MySQL setup is shared with SYSU App. In this combined repository, `sysu-app/` and `sysu-go/` are sibling folders. Install the App backend dependencies and configure its local environment before starting SYSU Go. MySQL must be running on the same workstation; the Go API currently accepts only loopback database hosts.
 
 ### Windows (PowerShell)
 
