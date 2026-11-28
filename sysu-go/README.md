@@ -25,79 +25,96 @@
 
 ## Install and configure the backend
 
-The local MySQL setup is shared with SYSU App. In this combined repository, `sysu-app/` and `sysu-go/` are sibling folders. Install the App backend dependencies and configure its local environment before starting SYSU Go. MySQL must be running on the same workstation; the Go API currently accepts only loopback database hosts.
+SYSU App and SYSU Go share a local MySQL schema. The App HTTP API is PHP in `sysu-app/`; React/Vite remains the browser UI. SYSU Go has a PHP API preview in `backend-php/`; its Node API and Android Socket.IO remain available during migration checks. The legacy Node schema setup helper is in the sibling `backend-node-rollback/` directory.
 
 ### Windows (PowerShell)
 
-From the folder containing both repositories, prepare the App backend. Copy the example only if `.env` does not already exist, then add your local MySQL administrator settings:
+From the folder containing `sysu-app`, `sysu-go`, and `backend-node-rollback`, configure the PHP App environment and the Node schema-setup environment:
 
 ```powershell
-Set-Location .\sysu-app\backend
+Set-Location .\sysu-app
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+notepad .env
+Set-Location ..\backend-node-rollback
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 notepad .env
 npm ci
 ```
 
-Install and start the Go API. Its `predev` hook runs the shared local MySQL setup and prepares the ignored Go backend environment file with a limited database account:
+Set the local `DB_ADMIN_*` values only in `backend-node-rollback/.env`. The legacy Go Node `predev` hook still refers to the former `sysu-app/backend-node-rollback` location, so that path needs correction before `npm run dev` can provision the local database from this checkout. For the PHP API preview, use the setup below.
 
 ```powershell
-Set-Location ..\..\sysu-go\backend
+Set-Location ..\sysu-go\backend
 npm ci
 Set-Location ..
 npm run dev
 ```
 
+Run the App PHP API separately, if needed:
+
+```powershell
+Set-Location ..\sysu-app
+.\serve-local.ps1 -Check
+.\serve-local.ps1
+```
+
 ### macOS or Linux
 
-From the folder containing both repositories, prepare the App backend and its local environment:
+From the folder containing both repositories:
 
 ```sh
-cd sysu-app/backend
+cd sysu-app
+[ -f .env ] || cp .env.example .env
+${EDITOR:-vi} .env
+cd ../backend-node-rollback
 [ -f .env ] || cp .env.example .env
 ${EDITOR:-vi} .env
 npm ci
-```
-
-Then install and start SYSU Go:
-
-```sh
-cd ../../sysu-go/backend
+cd ../sysu-go/backend
 npm ci
-cd ..
 npm run dev
 ```
 
-For a standalone Node or LAMP-hosted deployment, provide the variables from `backend/.env.example` through an ignored `backend/.env` file or the host's environment/secret store. The example lists supported variable names and safe placeholders. Never commit runtime credentials.
+The App PHP API is served from `sysu-app/` with Nginx/PHP-FPM in deployment. On Windows, use its `serve-local.ps1` runner. Node/npm remains needed for the SYSU Go legacy Node API, local schema helper, and React/Vite build tooling. Never commit runtime credentials.
+
+### SYSU Go PHP API preview (Windows PowerShell)
+
+May PHP implementation na para sa kasalukuyang active HTTP route groups. Preview pa rin ito, hindi pa cutover-ready: kailangan pang ma-verify ang authenticated MySQL writes, RHEL/PHP extensions, at aktuwal na Android realtime delivery. Panatilihing available ang Go Node backend hanggang pumasa ang mga gate. Para patakbuhin ang PHP API nang walang `npm run dev`, buksan ang PowerShell sa `sysu-go` repository root:
+
+```powershell
+if (-not (Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
+.\backend-php\serve-local.ps1 -Check
+.\backend-php\serve-local.ps1
+```
+
+Gagamitin ng script ang `backend/.env`, ilo-load ang bundled `pdo_mysql`, `sockets`, at `mbstring` extensions kung kailangan, at makikinig sa port `3001` bilang default. Iche-check ng `-Check` ang mga ito at ang PHP-compatible `ext-scrypt` para sa password login at registration. Kung wala sa `php.ini` ang extension sa Windows, itakda ang `SYSU_SCRYPT_EXTENSION` sa `backend/.env` sa absolute path ng DLL na tugma sa PHP build. Huwag umasa sa DLL sa temporary folder para sa permanenteng setup. Para sa Apache/PHP-FPM API at hiwalay na Workerman Socket.IO gateway sa RHEL, tingnan ang [SYSU Go PHP deployment guide](backend-php/deploy/README.md). Hindi pa na-verify ang mga template sa aktuwal na RHEL server.
 
 ## Run the local system
 
-The Go API uses port `3001` by default. Run the App backend and frontend as well when a workflow depends on their services. In PowerShell, open separate terminals from the folder containing both repositories:
+For workflows using the PHP migration preview, start the Go PHP API on port `3001` as well as the App API and frontend. Driver Action requests in SYSU App use this Go API. Keep the Node backend as a rollback path while PHP cutover checks remain open.
 
 ```powershell
-Set-Location .\sysu-app\backend
-npm run dev
+Set-Location .\sysu-app
+.\serve-local.ps1
 ```
 
 ```powershell
-Set-Location .\sysu-app\frontend
-npm run dev
+Set-Location .\sysu-app
+npm run dev --prefix frontend
 ```
 
-Start the Go API in another terminal with `Set-Location .\sysu-go` followed by `npm run dev`. The same npm commands work from these directories on macOS and Linux; use the path navigation below if you prefer shell commands:
-
-```sh
-# sysu-app/backend/
-npm run dev
-
-# sysu-app/frontend/
-npm run dev
+```powershell
+Set-Location .\sysu-go
+.\backend-php\serve-local.ps1 -Check
+.\backend-php\serve-local.ps1
 ```
 
-Start the Go API separately from the `sysu-go` root with `npm run dev` as shown above.
+The PHP runner reads `sysu-go/backend/.env` and requires the extensions listed in the [PHP preview setup](#sysu-go-php-api-preview-windows-powershell). `/api/health/ready` checks the database-backed HTTP API only; it does not check Redis or the legacy Socket.IO publisher. The SYSU App browser uses HTTP polling. The Go Android client still uses Socket.IO and its event delivery remains a separate, unfinished migration.
 
+For the PHP migration preview, keep the Go PHP runner above running on port `3001`; SYSU App's Driver Action panel cannot fetch sessions or deletion requests when that process is stopped. On macOS or Linux, use the App deployment guide for PHP-FPM configuration and the Go RHEL deployment guide for its required extensions and realtime configuration.
 ## Build the Android app
 
-The standard `debug` variant, used by Android Studio's **Run app** action, targets the local Go API on port `3001` using the workstation's private Wi-Fi IPv4 address. Its default is `192.168.100.4`. From the `sysu-go` repository root in Windows PowerShell, build the APK with:
+The standard `debug` variant, used by Android Studio's **Run app** action, targets the local Go API on port `3001` using the workstation's private Wi-Fi IPv4 address. Supply that address with `-PsysuDebugHost`, `SYSU_GO_DEBUG_HOST`, or `sysu-go/.env`; the build has no default debug host. From the `sysu-go` repository root in Windows PowerShell, build the APK with:
 
 ```powershell
 .\gradlew.bat :app:assembleDebug '-PsysuDebugHost=192.168.100.25'
@@ -114,6 +131,16 @@ The `emulator` build variant uses `10.0.2.2:3001` to reach the workstation's loc
 On macOS or Linux, use `./gradlew :app:assembleEmulator` instead.
 
 The optional `phoneLocal` variant is available when a private address is supplied with `-PsysuPhoneLocalHost=<private IPv4>`. The `release` variant targets the hosted Go service over HTTPS. Local builds and tests do not establish production readiness or physical-device behavior.
+
+For a release build against the PHP deployment, provide its stable HTTPS origin at build time. The API and Socket.IO client use the same origin; it must not include a path, query, or credentials. If unset, release builds keep the current Render origin for rollback compatibility.
+
+```powershell
+$env:SYSU_GO_RELEASE_URL = 'https://go.example.com'
+.\gradlew.bat :app:assembleRelease
+Remove-Item Env:SYSU_GO_RELEASE_URL
+```
+
+You can also use `-PsysuGoReleaseUrl=https://go.example.com`. On macOS or Linux, use `SYSU_GO_RELEASE_URL=https://go.example.com ./gradlew :app:assembleRelease`.
 
 ## Checks
 

@@ -11,7 +11,7 @@ SYSU Go is the Kotlin driver application for sign-in, QR admission, queue and tr
 | `phoneLocal` | Explicit physical-phone target | Supply `-PsysuPhoneLocalHost=<private IPv4>` |
 | `release` | Hosted service | Configured HTTPS Go API |
 
-The standard debug host has a repository default; check `app/build.gradle.kts` because a workstation address can change. A physical phone must reach workstation port `3001` through the local firewall.
+The debug build requires a private host supplied through `-PsysuDebugHost`, `SYSU_GO_DEBUG_HOST`, or a `SYSU_GO_DEBUG_HOST` entry in the repository root `.env`; there is no repository default. A physical phone must reach workstation port `3001` through the local firewall.
 
 From the repository root, compile and test the emulator variant on Windows PowerShell:
 
